@@ -57,7 +57,7 @@ class Sound:
 
     def __post_init__(self):
         validate_interval(self.start, self.end)
-        if not self.text.strip(" []()"):
+        if not self.text.strip(" []"):
             raise ValueError("Sound description cannot be empty.")
 
 

@@ -172,6 +172,11 @@ class CaptionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 apply_sound_edits(project, [bad])
         self.assertEqual(apply_sound_edits(project, []).sounds, [])
+        kept = apply_sound_edits(project, [
+            {"id": 1, "start": 1, "end": 2, "text": "door slams (distant)"},
+            {"id": 2, "start": 3, "end": 4, "text": "[(muffled) music playing]"}])
+        self.assertEqual([format_sound(s) for s in kept.sounds],
+                         ["[door slams (distant)]", "[(muffled) music playing]"])
 
     def test_version_1_project_loads_without_sounds(self):
         legacy = fixture().to_dict()

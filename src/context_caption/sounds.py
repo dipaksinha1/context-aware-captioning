@@ -112,8 +112,12 @@ VOCABULARY = {
 
 
 def clean_text(text):
-    """Bare description: brackets are presentation, added once by format_sound."""
-    return " ".join(str(text).split()).strip("[]() ")
+    """Bare description: square brackets are presentation, added once by format_sound.
+
+    Only square brackets are removed. Parentheses belong to the description, as in
+    "door slams (distant)".
+    """
+    return " ".join(str(text).split()).strip("[] ")
 
 
 def format_sound(sound):
