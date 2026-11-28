@@ -8,13 +8,14 @@ import os
 import pandas as pd
 import streamlit as st
 
-from context_caption.captions import apply_edits
+from context_caption.captions import apply_edits, apply_sound_edits
 from context_caption.exporters import to_json, to_srt, to_vtt
 from context_caption.loudness import add_word_levels, has_levels, read_wav
 from context_caption.media import MAX_BYTES, SUPPORTED, normalize_audio
 from context_caption.pipeline import Settings, process
 from context_caption.player import player_html
 from context_caption.schema import Project, emotion_label
+from context_caption.sounds import cue_text
 
 ROOT = Path(__file__).parent
 st.set_page_config(page_title="Context Caption", page_icon="💬", layout="wide")
@@ -35,6 +36,10 @@ with st.sidebar:
     count = st.number_input("Known speaker count (0 = detect)", min_value=0, max_value=20, value=0)
     batch = st.select_slider("Batch size", [1, 2, 4, 8, 16], value=4)
     emotions = st.checkbox("Estimate English text emotion", value=False)
+    sounds = st.checkbox("Detect sound cues", value=True,
+                         help="Laughter, applause, music, knocking, phones, dogs, coughing and other "
+                              "non-speech sounds, from an AudioSet classifier. Adds about 0.6 s of "
+                              "processing per second of audio on CPU.")
     token = st.text_input("Hugging Face read token", type="password", value=os.getenv("HF_TOKEN", ""))
     st.caption("Token stays in this session and is excluded from project exports.")
     st.link_button("Accept diarization model access", "https://huggingface.co/pyannote/speaker-diarization-community-1")
@@ -67,7 +72,7 @@ with upload_tab:
             settings = Settings(model=model, device=device, batch_size=batch,
                                 language=language.strip() or None,
                                 min_speakers=int(count) or None, max_speakers=int(count) or None,
-                                emotions=emotions, token=token)
+                                emotions=emotions, sounds=sounds, token=token)
             settings.validate()
             bar = st.progress(0, text="Starting")
             with TemporaryDirectory(prefix="caption-upload-") as directory:
@@ -120,13 +125,17 @@ if project is None:
 revision = st.session_state.get("revision", 0)
 if project.metadata.get("mode") == "demo":
     st.info("Sample project: predefined captions and synthetic speech. No model inference was performed.")
-if not project.captions:
-    st.warning("No speech was detected. Try a recording with clearer speech.")
+if not project.captions and not project.sound_events:
+    st.warning("No speech or sound cues were detected. Try a recording with clearer speech.")
     st.stop()
-metrics = st.columns(3)
+if not project.captions:
+    st.warning("No speech was detected; only sound cues are shown.")
+metrics = st.columns(4)
 metrics[0].metric("Caption cues", len(project.captions))
 metrics[1].metric("Speaker labels", len(project.speakers))
-metrics[2].metric("Language", project.language.upper())
+metrics[2].metric("Sound cues", len(project.sound_events),
+                  help=project.metadata.get("sound_status", "Sound detection was not run."))
+metrics[3].metric("Language", project.language.upper())
 
 preview, editor, words, export = st.tabs(["Playback", "Review & edit", "Word timestamps", "Export"])
 with editor:
@@ -146,7 +155,7 @@ with editor:
                "Text edits clear emotion estimates; playback then shows the edited cue without word highlighting.")
     rows = [{"id": c.id, "start": c.start, "end": c.end,
              "speaker": c.speaker, "text": c.text} for c in project.captions]
-    frame = st.data_editor(pd.DataFrame(rows), hide_index=True, disabled=["id"],
+    frame = st.data_editor(pd.DataFrame(rows, columns=["id", "start", "end", "speaker", "text"]), hide_index=True, disabled=["id"],
         key=f"editor-{revision}", width="stretch",
         column_config={"speaker": st.column_config.SelectboxColumn(options=list(project.speakers)),
                        "start": st.column_config.NumberColumn(min_value=0, format="%.3f"),
@@ -159,22 +168,53 @@ with editor:
             st.rerun()
         except (ValueError, TypeError) as exc:
             st.error(str(exc))
+    st.subheader("Check the sound cues")
+    st.caption("Detected non-speech sounds are model estimates. Fix a label or time, delete a false "
+               "alarm, or add a sound the model missed (rows at the bottom). Labels are short words "
+               "such as laughter, applause, music, or door slams.")
+    sound_rows = pd.DataFrame(
+        [{"start": e.start, "end": e.end, "label": e.label, "score": e.score}
+         for e in project.sound_events], columns=["start", "end", "label", "score"])
+    sound_frame = st.data_editor(sound_rows, hide_index=True, num_rows="dynamic", disabled=["score"],
+        key=f"sounds-{revision}", width="stretch",
+        column_config={"start": st.column_config.NumberColumn(min_value=0, format="%.2f"),
+                       "end": st.column_config.NumberColumn(min_value=0, format="%.2f"),
+                       "label": st.column_config.TextColumn(width="medium"),
+                       "score": st.column_config.NumberColumn("model score", format="%.2f")})
+    if st.button("Save sound cues"):
+        try:
+            st.session_state.project = apply_sound_edits(project, sound_frame.to_dict("records"))
+            st.session_state.revision = revision + 1
+            st.rerun()
+        except (ValueError, TypeError) as exc:
+            st.error(str(exc))
 with preview:
-    cue_options = st.columns(2)
+    cue_options = st.columns(3)
     show_emotions = cue_options[0].checkbox("Show available emotion cues", value=False)
+    show_sounds = cue_options[2].checkbox(
+        "Show sound cues", value=True, disabled=not project.sound_events,
+        help="Non-speech sounds such as [laughter] or ♪ music ♪, shown above the speech.")
     size_by_loudness = cue_options[1].checkbox(
         "Size words by loudness", value=True, disabled=not has_levels(project),
         help="Louder words appear larger and quieter words smaller, relative to the recording's median "
              "word level (RMS dBFS). Hover a word in the player to see its level.")
     st.caption("Speaker names accompany colors. Text emotion is an uncertain inference, not a measurement of feelings. "
-               "Word size reflects loudness in the recording, not how a person felt.")
+               "Word size reflects loudness in the recording, not how a person felt. "
+               "Sound cues are model estimates of non-speech sounds.")
     if st.session_state.get("media"):
         st.iframe(player_html(st.session_state.media, st.session_state.mime, project, show_emotions,
-                              size_by_loudness), height=650, alt="Recording with synchronized speaker captions")
+                              size_by_loudness, show_sounds), height=650, alt="Recording with synchronized speaker captions")
     else:
         st.info("Attach the original recording in Open saved project to enable synchronized playback.")
     query = st.text_input("Search transcript")
-    for c in project.captions:
+    lines = [(c.start, c) for c in project.captions]
+    lines += [(e.start, e) for e in project.sound_events] if show_sounds else []
+    for _, item in sorted(lines, key=lambda line: line[0]):
+        if not hasattr(item, "speaker"):
+            if not query or query.casefold() in item.label.casefold():
+                st.write(f"{item.start:.2f}–{item.end:.2f}s · _{cue_text(item.label)}_")
+            continue
+        c = item
         if not query or query.casefold() in c.text.casefold():
             cue = f" · {emotion_label(c.emotion)}" if show_emotions and c.emotion else ""
             st.write(f"{c.start:.2f}–{c.end:.2f}s · **{project.speakers[c.speaker]}**{cue}")
@@ -186,10 +226,12 @@ with words:
     ]), hide_index=True, width="stretch")
 with export:
     include_emotions = st.checkbox("Include available emotion cues in subtitles")
+    include_sounds = st.checkbox("Include sound cues in subtitles", value=True,
+                                 disabled=not project.sound_events)
     cols = st.columns(3)
-    cols[0].download_button("Download SRT", to_srt(project, include_emotions),
+    cols[0].download_button("Download SRT", to_srt(project, include_emotions, include_sounds),
                           "captions.srt", "text/plain", width="stretch")
-    cols[1].download_button("Download VTT", to_vtt(project, include_emotions),
+    cols[1].download_button("Download VTT", to_vtt(project, include_emotions, include_sounds),
                           "captions.vtt", "text/vtt", width="stretch")
     cols[2].download_button("Save project JSON", to_json(project),
                           "caption-project.json", "application/json", width="stretch")

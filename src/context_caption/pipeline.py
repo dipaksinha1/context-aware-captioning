@@ -20,6 +20,7 @@ class Settings:
     min_speakers: int | None = None
     max_speakers: int | None = None
     emotions: bool = False
+    sounds: bool = False
     token: str = field(default="", repr=False)
 
     def validate(self):
@@ -75,6 +76,28 @@ def annotate_emotions(project):
     )
 
 
+def annotate_sounds(project, samples, rate, device="cpu"):
+    from .sounds import MODEL, detect_sound_events, load_classifier
+    project.sound_events = detect_sound_events(samples, rate, load_classifier(device))
+    project.metadata["sound_model"] = MODEL
+    project.metadata["sound_status"] = (
+        "AudioSet labels per 2 s window (1 s hop), mapped to caption cues. Model estimates; review them."
+    )
+
+
+def add_sounds(project, wav, settings, torch, progress):
+    if not settings.sounds:
+        return
+    progress(0.95, "Detecting sound cues")
+    try:
+        annotate_sounds(project, *read_wav(wav), settings.device)
+    except Exception:
+        # Sound cues are optional; a failure must not discard a usable transcript.
+        project.sound_events = []
+        project.metadata["sound_status"] = "Unavailable. Captions retained without sound cues."
+    release_memory(torch)
+
+
 def process(source: Path, settings: Settings, progress=lambda value, label: None):
     settings.validate()
     try:
@@ -104,7 +127,10 @@ def process(source: Path, settings: Settings, progress=lambda value, label: None
         del model
         release_memory(torch)
         if not result.get("segments"):
-            return Project([], language, metadata={"duration": duration, "mode": "real"})
+            project = Project([], language, metadata={"duration": duration, "mode": "real"})
+            add_sounds(project, wav, settings, torch, progress)
+            progress(1.0, "Ready to review")
+            return project
         progress(0.4, "Aligning words")
         aligner, metadata = whisperx.load_align_model(language_code=language, device=settings.device)
         aligned = whisperx.align(
@@ -138,5 +164,6 @@ def process(source: Path, settings: Settings, progress=lambda value, label: None
             except Exception:
                 # Emotion is optional; a failure must not discard a usable transcript.
                 project.metadata["emotion_status"] = "Unavailable. Captions retained without cues."
+        add_sounds(project, wav, settings, torch, progress)
         progress(1.0, "Ready to review")
         return project

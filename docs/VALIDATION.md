@@ -111,3 +111,40 @@ No HCI study outcomes are claimed.
 
 CI setup also validates the wheel-bundled FFmpeg executable before running media tests.
 The workflow uses Node.js 24 actions (`checkout@v6`, `setup-python@v6`) on Ubuntu 24.04.
+
+## Sound cues
+
+Recordings: `scripts/make_sound_test.py` adds a synthesized music intro and outro and real ESC-50 clips
+(Piczak 2015, CC BY-NC 3.0; downloaded at run time, not stored here) to the four-voice podcast, some over
+speech and some in pauses. Set **a** (music, laughter, knocking, one dog bark, a cough, an alarm clock,
+applause) was used to choose the window length, padding, threshold, and label grouping; set **b** (music,
+laughter, a sneeze, a dog, a siren, a crying baby, applause; three of these types are not in set a) was
+scored only afterwards. Both are 122 s; the reference has the inserted sounds plus the podcast script.
+
+Choosing the method on set a, with the classifier alone: 2 s windows zero-padded to the model's 10.24 s
+input scored inserted sounds 0.08–0.83 and missed the laughter over speech (best laughter label 0.18).
+Repeating each window to fill the input, using 3 s windows, and combining labels that share a cue
+(noisy OR) raised every inserted sound's own cue to 0.13–0.85 while the highest score on podcast speech
+without inserted sounds fell to 0.05 (music).
+
+Full pipeline (`context-caption --sounds --emotions --min-speakers 4 --max-speakers 4`, WhisperX `base`,
+CPU, 4 vCPU), scored with `context-caption-eval` (same label, overlapping within ±1 s):
+
+| Set | Recall | Precision | F1 | Missed | False alarms | Processing |
+| --- | --- | --- | --- | --- | --- | --- |
+| a (tuning) | 8/8 (100%) | 8/9 (88.9%) | 94.1% | none | `phone ringing` on the alarm clock's second burst | 198 s |
+| b (held out) | 5/8 (62.5%) | 6/7 (85.7%) | 72.3% | sneeze, siren (found as `alarm`), crying baby | `alarm` on the siren | 165 s |
+
+No sound cue was reported on podcast speech without an inserted sound in either set. Misses are short
+single sounds (one sneeze) and quieter sounds under speech (the crying baby at −28 dBFS); errors are
+neighbouring labels (siren → alarm, alarm clock → phone ringing). Times are at 1 s resolution: knocking at
+39.05–41.75 s was reported at 38–40 s. Sound detection adds about 75 s per 122 s of audio on this CPU
+(0.6× real time); WhisperX, alignment and diarization are unchanged. Inserted sounds raised the podcast's
+WER from 3.9% to 5.6% (a) and 6.7% (b) — an effect of the noise on ASR, not of the sound cue step.
+
+In Chromium: playback drew `♪ music ♪`, `[laughter]`, `[knocking]` (above Marcus's caption), and
+`♪ music ♪` + `[applause]` together at the times above; CC off and **Show sound cues** off hid them; seek
+chips listed all nine; the SRT download contained all nine cues interleaved with speech; no JavaScript
+errors. Unit tests cover merging, thresholds, noisy OR, exclusive ringing labels, editing, JSON round
+trip of older projects, SRT/VTT/player output and escaping, the stubbed pipeline with and without speech,
+a classifier failure, and the scoring.

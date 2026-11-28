@@ -10,6 +10,7 @@ import json
 
 from .loudness import reference_level, size_scale
 from .schema import emotion_label
+from .sounds import cue_text
 
 STYLE = """
 body{margin:0;font:16px system-ui;color:#172b4d;background:#fff}
@@ -28,6 +29,8 @@ font-size:clamp(14px,3.2cqw,46px);line-height:1.45;text-align:center}
 border-radius:999px;margin-right:.45em;vertical-align:.18em;letter-spacing:.01em}
 .box{min-height:110px;padding:20px;background:#eef3f8;border-radius:12px;font-size:21px;line-height:1.6;margin-top:14px}
 .box .speaker{font-size:14px;font-weight:700;display:block}
+.overlay .sound,.box .sound{font-style:italic;color:#e2e8f0;font-size:.8em}
+.box .sound{color:#334155;display:block}
 .active{background:#fde68a;color:#172b4d;border-radius:3px}
 .toolbar{display:flex;gap:6px;justify-content:center;margin-top:8px}
 button{border:1px solid #ccd6e2;border-radius:8px;background:#fff;color:#172b4d;
@@ -46,13 +49,20 @@ let shown=null, frame=null, ccOn=true;
 function render(){
  const t=media.currentTime;
  const active=ccOn?data.captions.filter(c=>t>=c.start && t<c.end):[];
+ const sounds=ccOn?data.sounds.filter(e=>t>=e.start && t<e.end):[];
  // Rebuild only when the active cue or word changes; playback calls this on every frame.
- const key=ccOn+'/'+active.map(c=>data.captions.indexOf(c)+':'+c.words.findIndex(w=>timed(w,t))).join('|');
+ const key=ccOn+'/'+sounds.map(e=>data.sounds.indexOf(e)).join(',')+'/'+
+  active.map(c=>data.captions.indexOf(c)+':'+c.words.findIndex(w=>timed(w,t))).join('|');
  if(key===shown)return;
  shown=key;
  box.replaceChildren();
- box.hidden=overlay && !active.length;
- if(!active.length){if(!overlay)box.textContent=ccOn?'Captions appear here during speech.':'Captions are off.';return;}
+ box.hidden=overlay && !active.length && !sounds.length;
+ if(!active.length && !sounds.length){if(!overlay)box.textContent=ccOn?'Captions appear here during speech.':'Captions are off.';return;}
+ // Sound cues sit above the speech, as in broadcast subtitles for Deaf and hard-of-hearing viewers.
+ for(const e of sounds){
+  const line=document.createElement('div');line.className='cue sound';
+  line.textContent=e.text;line.title='Detected sound (model estimate)';box.append(line);
+ }
  for(const c of active){
   const line=document.createElement('div'), label=document.createElement('span');
   line.className='cue';label.className='speaker';
@@ -103,16 +113,18 @@ if(overlay){
  });
 }
 const seek=document.getElementById('seek');
-for(const c of data.captions){
+const chips=[...data.captions.map(c=>[c.start,c.speaker]),...data.sounds.map(e=>[e.start,e.text])]
+ .sort((a,b)=>a[0]-b[0]);
+for(const [start,label] of chips){
  const button=document.createElement('button');
- button.textContent=c.start.toFixed(1)+'s · '+c.speaker;
- button.onclick=()=>{media.currentTime=c.start;render();};seek.append(button);
+ button.textContent=start.toFixed(1)+'s · '+label;
+ button.onclick=()=>{media.currentTime=start;render();};seek.append(button);
 }
 render();
 """
 
 
-def player_html(media: bytes, mime: str, project, emotions=False, loudness=True):
+def player_html(media: bytes, mime: str, project, emotions=False, loudness=True, sounds=True):
     reference = reference_level(project) if loudness else None
     payload = json.dumps({
         "captions": [
@@ -122,7 +134,9 @@ def player_html(media: bytes, mime: str, project, emotions=False, loudness=True)
              "words": [{**w.__dict__, "scale": size_scale(w.level_db, reference)} for w in c.words]
              if c.alignment_valid and c.text == c.original_text else []}
             for c in project.captions
-        ]
+        ],
+        "sounds": [{"start": e.start, "end": e.end, "text": cue_text(e.label)}
+                   for e in project.sound_events] if sounds else [],
     }).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     source = f'src="data:{html.escape(mime, quote=True)};base64,{base64.b64encode(media).decode("ascii")}"'
     region = 'role="region" aria-label="Synchronized captions"'

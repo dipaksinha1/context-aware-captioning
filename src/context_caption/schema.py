@@ -58,12 +58,28 @@ class Caption:
 
 
 @dataclass
+class SoundEvent:
+    """A non-speech sound cue (sounds.py), e.g. "laughter" from 12.0 to 14.0 s."""
+    start: float
+    end: float
+    label: str
+    score: float | None = None
+
+    def __post_init__(self):
+        validate_interval(self.start, self.end)
+        self.label = " ".join(str(self.label).split())
+        if not self.label:
+            raise ValueError("Sound cue label cannot be empty.")
+
+
+@dataclass
 class Project:
     captions: list[Caption]
     language: str = "en"
     speakers: dict[str, str] = field(default_factory=dict)
     metadata: dict = field(default_factory=dict)
     schema_version: int = 1
+    sound_events: list[SoundEvent] = field(default_factory=list)
 
     def __post_init__(self):
         if self.schema_version != 1:
@@ -83,6 +99,8 @@ class Project:
             Caption(**{**c, "words": [Word(**w) for w in c.get("words", [])]})
             for c in payload["captions"]
         ]
+        # Projects saved before sound cues existed have no sound_events.
+        payload["sound_events"] = [SoundEvent(**e) for e in payload.get("sound_events", [])]
         return cls(**payload)
 
     def colors(self):

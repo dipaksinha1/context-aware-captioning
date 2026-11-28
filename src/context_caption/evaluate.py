@@ -8,6 +8,9 @@ app (text, speakers, timing) and saving it. Metrics follow docs/EVALUATION.md:
   around reference boundaries. Overlapping reference turns are scored, not excluded.
 - Word speaker accuracy on matched words, under the same label mapping.
 - Word timestamp error on matched words timed in both projects; untimed-word rate reported separately.
+- Sound cues (when either project has them): a reference sound is detected when a hypothesis cue with
+  the same label overlaps it, allowing a tolerance on each side; a hypothesis cue is correct when it
+  overlaps a reference sound with the same label. Recall, precision, and F1 follow from those counts.
 """
 import argparse
 from itertools import permutations
@@ -147,6 +150,28 @@ def _percentile(values, q):
     return ordered[min(len(ordered) - 1, max(0, round(q * (len(ordered) - 1))))]
 
 
+def _overlaps(a, b, tolerance):
+    return a.start < b.end + tolerance and b.start < a.end + tolerance
+
+
+def sound_cues(reference, hypothesis, tolerance=1.0):
+    ref, hyp = reference.sound_events, hypothesis.sound_events
+    detected = [r for r in ref if any(h.label == r.label and _overlaps(r, h, tolerance) for h in hyp)]
+    located = [r for r in ref if any(_overlaps(r, h, tolerance) for h in hyp)]
+    correct = [h for h in hyp if any(h.label == r.label and _overlaps(r, h, tolerance) for r in ref)]
+    recall = len(detected) / len(ref) if ref else None
+    precision = len(correct) / len(hyp) if hyp else None
+    f1 = (2 * recall * precision / (recall + precision)
+          if recall is not None and precision is not None and recall + precision else None)
+    return {
+        "reference_events": len(ref), "hypothesis_events": len(hyp), "tolerance": tolerance,
+        "recall": recall, "precision": precision, "f1": f1,
+        "located_any_label": len(located) / len(ref) if ref else None,
+        "missed": [f"{r.label}@{r.start:g}" for r in ref if r not in detected],
+        "false_alarms": [f"{h.label}@{h.start:g}" for h in hyp if h not in correct],
+    }
+
+
 def evaluate(reference, hypothesis, collar=0.25):
     ref, hyp = _tokens(reference), _tokens(hypothesis)
     counts, matches = align([t for t, _ in ref], [t for t, _ in hyp])
@@ -171,7 +196,7 @@ def evaluate(reference, hypothesis, collar=0.25):
         return {"median": round(statistics.median(values), 3),
                 "p95": round(_percentile(values, 0.95), 3)}
 
-    return {
+    result = {
         "words": {"reference_words": len(ref), "hypothesis_words": len(hyp), **counts,
                   "wer": errors / len(ref) if ref else None},
         "speakers": {**speakers, "matched_words": len(matches),
@@ -181,6 +206,9 @@ def evaluate(reference, hypothesis, collar=0.25):
                        "hypothesis_untimed_rate": (sum(w.start is None for w in hyp_all) / len(hyp_all)
                                                    if hyp_all else None)},
     }
+    if reference.sound_events or hypothesis.sound_events:
+        result["sounds"] = sound_cues(reference, hypothesis)
+    return result
 
 
 def _fmt(value, percent=False):
@@ -210,6 +238,14 @@ def report(result):
     else:
         lines.append("Word timestamps: n/a (no matched words timed in both projects)")
     lines.append(f"Hypothesis untimed-word rate: {_fmt(t['hypothesis_untimed_rate'], True)}")
+    if "sounds" in result:
+        e = result["sounds"]
+        lines.append(f"Sound cues: recall {_fmt(e['recall'], True)}, precision {_fmt(e['precision'], True)}, "
+                     f"F1 {_fmt(e['f1'], True)} ({e['reference_events']} reference, "
+                     f"{e['hypothesis_events']} detected, ±{e['tolerance']}s); "
+                     f"located with any label {_fmt(e['located_any_label'], True)}")
+        lines.append("  Missed: " + (", ".join(e["missed"]) or "none")
+                     + "; false alarms: " + (", ".join(e["false_alarms"]) or "none"))
     return "\n".join(lines)
 
 

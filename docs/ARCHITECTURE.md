@@ -10,6 +10,7 @@ The prototype follows the seven-step workflow in the supplied COSC-5926 proposal
 | Word/speaker alignment | Forced alignment followed by `assign_word_speakers`; cues split by word speaker | Core speaker-turn and untimed-word tests |
 | Optional emotion | English DistilRoBERTa classifier run per speaker turn (consecutive same-speaker cues); separate cue metadata; confidence threshold | Optional branch adapter test; ran on real output; quality pending |
 | Synchronized display | Streamlit and an embedded HTML player using the same media clock for cues and words | UI flow test; browser end-to-end on real-model output |
+| Sound cues | `sounds.detect_sound_events`: AudioSet classifier on 3 s windows, curated label → cue mapping | Merge/threshold/edit/export tests; real runs on two test recordings with inserted sounds (VALIDATION.md) |
 | Subtitle export | Speaker-prefixed SRT, styled VTT, and JSON for reopening | Serialization, escaping, and CLI export tests |
 
 ## Data flow
@@ -41,6 +42,16 @@ renderers do not convey emoji reliably; JSON stores only the plain label.
 **Voice activity detection:** WhisperX runs pyannote VAD, whose weights ship in the WhisperX wheel.
 Silero VAD is downloaded from GitHub through `torch.hub` at run time, which fails offline or behind
 restrictive proxies.
+
+**Sound cues:** speech recognition drops non-speech sounds, so a separate AudioSet classifier
+(MIT/ast-finetuned-audioset-10-10-0.4593, 527 labels) scores 3 s windows every 1 s. The model expects
+10.24 s clips, so each window is repeated to fill one rather than zero-padded, which diluted its scores.
+A curated subset of labels maps to subtitle words (Chuckle, Giggle and Laughter all become "laughter");
+labels sharing a cue are combined as independent evidence (noisy OR), music needs 0.5 instead of 0.25
+because it often sits under speech, and ringing sounds (phone, alarm, doorbell, beeps) report only the
+strongest. Each window's evidence covers its central second, and runs become events. Events live in
+`Project.sound_events`, separate from captions; they never change the transcript, can be edited in the
+app, and are drawn in italics above the speech and exported as their own SRT/VTT cues.
 
 **Loudness-scaled words:** each aligned word's level is the RMS of the normalized 16 kHz waveform over its
 span, in dBFS. That is a property of the recording, not sound pressure at the speaker: microphone distance

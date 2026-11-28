@@ -13,7 +13,8 @@ from context_caption.schema import Caption, Project
 
 
 class PipelineTests(unittest.TestCase):
-    def run_pipeline(self, *, empty=False, emotion=False, emotion_failure=False):
+    def run_pipeline(self, *, empty=False, emotion=False, emotion_failure=False, sounds=False,
+                     classify=None):
         torch = ModuleType("torch")
         torch.cuda = SimpleNamespace(is_available=lambda: False)
         whisperx = ModuleType("whisperx")
@@ -54,7 +55,11 @@ class PipelineTests(unittest.TestCase):
                 tone = np.tile(np.array([8192] * 8 + [-8192] * 8, np.int16), 500)
                 stream.writeframes(np.zeros(8000, np.int16).tobytes() + tone.tobytes())
             progress = MagicMock()
-            project = process(source, Settings(token="secret-test-token", emotions=emotion), progress)
+            loader = MagicMock(return_value=classify or (lambda clips: [{} for _ in clips]))
+            with patch("context_caption.sounds.load_classifier", loader):
+                project = process(source, Settings(token="secret-test-token", emotions=emotion,
+                                                   sounds=sounds), progress)
+            self.loader = loader
         self.assertNotIn("secret-test-token", str(project.to_dict()))
         return project, whisperx, diarize
 
@@ -74,6 +79,30 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(project.captions, [])
         whisperx.align.assert_not_called()
         diarize.DiarizationPipeline.assert_not_called()
+
+    def test_optional_sound_cues(self):
+        project, _, _ = self.run_pipeline()
+        self.loader.assert_not_called()
+        self.assertEqual(project.sound_events, [])
+        # The test recording is 1 s long: one window, scored as applause.
+        project, _, _ = self.run_pipeline(
+            sounds=True, classify=lambda clips: [{"Applause": .9} for _ in clips])
+        self.assertEqual([(e.start, e.end, e.label) for e in project.sound_events],
+                         [(0.0, 1.0, "applause")])
+        self.assertIn("sound_status", project.metadata)
+
+    def test_sound_cues_without_speech_and_failure(self):
+        project, _, _ = self.run_pipeline(
+            empty=True, sounds=True, classify=lambda clips: [{"Music": .9} for _ in clips])
+        self.assertEqual(project.captions, [])
+        self.assertEqual([e.label for e in project.sound_events], ["music"])
+
+        def broken(clips):
+            raise RuntimeError("offline")
+        project, _, _ = self.run_pipeline(sounds=True, classify=broken)
+        self.assertEqual(project.captions[0].text, "Hello there")
+        self.assertEqual(project.sound_events, [])
+        self.assertTrue(project.metadata["sound_status"].startswith("Unavailable"))
 
     def test_optional_emotion_and_failure(self):
         project, _, _ = self.run_pipeline(emotion=True)

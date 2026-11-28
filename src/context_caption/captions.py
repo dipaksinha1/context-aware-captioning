@@ -84,3 +84,28 @@ def apply_edits(project, rows):
         c.__post_init__()
     edited.captions.sort(key=lambda c: (c.start, c.id))
     return edited
+
+
+def apply_sound_edits(project, rows):
+    """Replace sound cues from edited table rows (rows may be added or deleted), atomically.
+
+    A cue whose label and times are unchanged keeps its model score; an added or changed cue is a
+    human annotation and has no score.
+    """
+    import math
+    from copy import deepcopy
+    from .schema import SoundEvent
+    edited = deepcopy(project)
+    scores = {(e.start, e.end, e.label): e.score for e in project.sound_events}
+    events = []
+    for row in rows:
+        values = [row.get("start"), row.get("end"), row.get("label")]
+        if all(v is None or v == "" or (isinstance(v, float) and math.isnan(v)) for v in values):
+            continue  # an empty row the table adds while typing
+        if any(v is None or v == "" or (isinstance(v, float) and math.isnan(v)) for v in values):
+            raise ValueError("Each sound cue needs a start, an end, and a label.")
+        event = SoundEvent(float(row["start"]), float(row["end"]), str(row["label"]))
+        event.score = scores.get((event.start, event.end, event.label))
+        events.append(event)
+    edited.sound_events = sorted(events, key=lambda e: (e.start, e.label))
+    return edited

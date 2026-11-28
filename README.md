@@ -51,6 +51,10 @@ runs with model access. All voices are synthetic and all people are illustrated;
   smaller, limited to 0.75–1.45× for readability. Hover a word to see its level; turn it off with
   **Size words by loudness**. Levels are saved in JSON and shown in the Word timestamps tab.
 - Rename speakers, edit text/timing/speaker assignments, and search the transcript.
+- Detect non-speech sound cues (laughter, applause, music, knocking, phones, alarms, dogs, coughing,
+  sirens, crying and more) with an AudioSet classifier, shown on the video as `[laughter]` or
+  `♪ music ♪` above the speech, as in subtitles for Deaf and hard-of-hearing viewers. Cues are
+  editable (fix, delete, or add), searchable, and included in SRT/VTT unless turned off.
 - Optionally estimate English text emotion per speaker turn without modifying spoken content; cues show
   an emoji with the label (😠 anger, 🤢 disgust, 😨 fear, 😄 joy, 😐 neutral, 😢 sadness, 😮 surprise) in
   playback, the transcript, and opt-in SRT/VTT exports, e.g. `Raj [😄 joy]: Happy to be here.`
@@ -122,7 +126,7 @@ After installing the ML extra and setting `HF_TOKEN`:
 context-caption --input recording.mp4 --device cpu --model base --min-speakers 2 --max-speakers 2 --output outputs
 ```
 
-Add `--emotions` for English text emotion estimates, or `--language en` to fix the language.
+Add `--sounds` for non-speech sound cues, `--emotions` for English text emotion estimates, or `--language en` to fix the language.
 The token is read from the environment rather than a CLI argument.
 
 Re-export the supplied JSON without ML models:
@@ -165,6 +169,7 @@ src/context_caption/
   captions.py                  Speaker-aware cue building and atomic edits
   player.py                    Synchronized HTML media player
   loudness.py                  Per-word loudness (RMS dBFS) and caption size scaling
+  sounds.py                    Non-speech sound cues from an AudioSet classifier
   exporters.py                 SRT, VTT, and JSON exports
   cli.py                       Local processing and project re-export CLI
   evaluate.py                  WER/DER/timestamp scoring against a reference project
@@ -197,6 +202,9 @@ FFmpeg as described above.
 
 - Diarization labels cluster voices within one recording. They do not establish real-world identities
   or link people across recordings. Manual speaker names are review annotations.
+- Sound cues are estimates from 3 s windows (1 s resolution). Short single sounds (one cough, one
+  bark) and sounds under speech are missed most often; similar sounds can get a neighbouring label
+  (an alarm clock as a phone). Review them like captions. See docs/VALIDATION.md for measured rates.
 - Overlapping speech, accents, noise, short utterances, and rapid turns can reduce quality.
 - A word without alignment remains explicitly untimed (`null`). It is not silently dropped or assigned
   a fabricated timestamp. Such words (often numbers or symbols) have no speaker evidence, so they stay
