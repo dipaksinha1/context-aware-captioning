@@ -8,18 +8,55 @@ A local Streamlit prototype that combines WhisperX transcription and forced word
 pyannote speaker diarization, optional bracketed background-sound cues such as `[dog barking]`,
 and optional transcript-based emotion cues in an editable caption workflow.
 
+## Demo
+
+### Four-person policy podcast
+
+[![Podcast demo: four illustrated presenters with captions drawn on the video, the active speaker highlighted, words sized by loudness](docs/demo/podcast_playback.png)](docs/demo/podcast_demo.mp4)
+
+**[Watch the 3½-minute podcast demo (MP4, with sound)](docs/demo/podcast_demo.mp4).** Four presenters (Dana,
+Marcus, Elena, Tom) debate a fictional city's plan to charge drivers entering downtown and fund free buses.
+The 110-second video shows four illustrated presenters whose mouths follow their own voices, with two moments
+of crosstalk, a raised voice, and a quiet aside. Real WhisperX, alignment, pyannote, and emotion models process
+it on CPU (shown 10× faster), then the demo names the voices, corrects "$8 per corporate day" to "$8 per car per
+day", and plays it back with the captions drawn on the video (including a stretch in **Fullscreen with
+captions**), emoji emotion cues, and words sized by loudness. Scores against the script:
+**3.9% word error rate, 13.0% diarization error rate, 90.9% of words given the right speaker**; auto-detecting the
+speaker count found all four. Misheard names ("Rivertons'", "Elina"), a quiet backchannel under crosstalk, and
+two short replies given to the wrong speaker still need human review.
+
+### Three-voice meeting
+
+[![End-to-end demo: synchronized speaker captions with word highlighting](docs/demo/playback.png)](docs/demo/app_demo.mp4)
+
+**[Watch the 2-minute end-to-end demo (MP4, with sound)](docs/demo/app_demo.mp4).** A 41-second, three-voice
+test recording goes through real WhisperX transcription, word alignment, pyannote diarization, and text
+emotion on CPU (processing shown 8× faster). It then shows naming the voices, correcting a misheard word,
+synchronized playback, seeking and search, exports, and the scores against the script: **2.9% word error rate,
+25.7% diarization error rate, 73.3% of words given the right speaker**. The voices are synthetic, so these numbers
+check the pipeline rather than accuracy on real conversation (see [docs/VALIDATION.md](docs/VALIDATION.md)).
+Re-record either demo with `node scripts/record_app_demo.js --config examples/<name>.demo.json` while the app
+runs with model access. All voices are synthetic and all people are illustrated; no real person is depicted.
+
 ## What you can do
 
 - Upload audio/video; convert it to 16 kHz mono audio using FFmpeg.
 - Transcribe speech and inspect original word timestamps and alignment scores.
 - Split captions on word-level speaker changes, with consistent speaker labels and colors.
-- Play media with synchronized captions, highlighted words, and click-to-seek controls.
+- Play media with captions drawn on the video itself, like broadcast subtitles: the speaker's name in a
+  colored tag, the current word highlighted, and click-to-seek controls. **CC** (or the C key) turns
+  captions off and on; **Fullscreen with captions** (or F, or double-click) takes the picture and its
+  captions fullscreen together. Audio-only files show the captions in a box under the player.
 - Scale each word's size by how loud it was compared with that speaker's usual level.
 - Rename speakers, edit text/timing/speaker assignments, and search the transcript.
 - Optionally detect non-speech sounds — a door slamming, rain, a dog barking — and caption them
   in brackets, apart from speech: `[door slams]`, `[rain falling]`, `[dog barking]`.
 - Correct, add, or delete sound cues by hand, with or without the detector.
-- Optionally estimate English text emotion per speaker turn without modifying spoken content.
+- Optionally estimate English text emotion per speaker turn without modifying spoken content; cues show
+  an emoji with the label (😠 anger, 🤢 disgust, 😨 fear, 😄 joy, 😐 neutral, 😢 sadness, 😮 surprise) in
+  playback and SRT/VTT exports, e.g. `Raj [😄 joy]: Happy to be here.`
+- Score a run against a reference script (word error rate, diarization error rate, speaker accuracy,
+  sound-cue recall) with `context-caption-eval`; see [docs/EVALUATION.md](docs/EVALUATION.md).
 - Export speaker-aware SRT, styled VTT, or a JSON project retaining original words and edits.
 - Reopen a JSON project and reattach its original media.
 - Try a predefined two-voice synthetic demo without downloading ML models or providing a token.
@@ -126,6 +163,9 @@ Every sound cue can be edited under **Review & edit → Background sounds**: cha
 times, delete a wrong cue, or add a row for a sound the detector missed, then **Save caption edits**. Type the description
 without brackets; they are added on display and export. The original detected wording and its
 confidence stay in the project JSON.
+Behind an HTTP proxy, NLTK (used by word alignment) refuses to download its sentence splitter. Fetch it once
+with `python -m nltk.downloader punkt_tab` after setting `NLTK_ALLOW_PROXIED_URLOPEN=1`, or unzip
+`punkt_tab.zip` from the nltk_data repository into `~/nltk_data/tokenizers/`.
 
 ## Command line
 
@@ -148,6 +188,27 @@ context-caption --project examples/demo_project.json --output outputs/demo
 
 This produces `captions.srt`, `captions.vtt`, and `captions.json`. Outputs are ignored by Git.
 
+## Synthetic test recordings
+
+| Recording | Content |
+| --- | --- |
+| `examples/test_conversation.mp4` | 41 s, three voices (Maya, Raj, Alba): quick replies, a returning speaker, numbers, proper nouns; waveform video |
+| `examples/podcast_policy.mp4` | 110 s, four voices (Dana, Marcus, Elena, Tom) debating a fictional congestion charge, with two moments of crosstalk; animated video of four illustrated presenters whose mouths follow their own voices and whose tiles light up while they speak |
+
+Each has `<name>_reference.json` (the script with utterance times) and `<name>_output.json` (unedited
+real-model output: WhisperX `base`, CPU, known speaker count, emotion on). Open an output in **Open saved
+project** and attach its MP4 to review it without models, or process the MP4 yourself and score the result:
+
+```bash
+context-caption --input examples/podcast_policy.mp4 --model base --min-speakers 4 --max-speakers 4 --output outputs/podcast
+context-caption-eval --reference examples/podcast_policy_reference.json --hypothesis outputs/podcast/captions.json
+```
+
+Regenerate the media with `pip install piper-tts` and `python scripts/make_test_recording.py --script podcast`
+(or `--script conversation`). Piper output varies slightly per run, so the reference is regenerated with it.
+Synthetic voices are cleaner than real conversation: these scores check the pipeline and do not claim
+accuracy on real speech.
+
 ## Project structure
 
 ```text
@@ -161,9 +222,13 @@ src/context_caption/
   player.py                    Synchronized HTML media player
   exporters.py                 SRT, VTT, and JSON exports
   cli.py                       Local processing and project re-export CLI
-examples/                      Synthetic demonstration project and audio
-tests/                        Core, media, pipeline, and Streamlit tests
-docs/                          Architecture, evaluation, and GitHub setup
+  evaluate.py                  WER/DER/timestamp scoring against a reference project
+scripts/make_test_recording.py  Synthetic test recordings (three-voice meeting, four-voice podcast) and references
+scripts/podcast_scene.py        Animated four-presenter studio video for the podcast recording
+scripts/record_app_demo.js      Records the narrated end-to-end demo (Playwright + FFmpeg)
+examples/                      Synthetic demo project, test recordings, references, outputs, demo configs
+tests/                         Core, media, pipeline, evaluation, and Streamlit tests
+docs/                          Architecture, evaluation, validation, GitHub setup, and demo video
 .github/workflows/ci.yml        Automated lint and tests
 ```
 
@@ -187,9 +252,14 @@ FFmpeg as described above.
 
 - Diarization labels cluster voices within one recording. They do not establish real-world identities
   or link people across recordings. Manual speaker names are review annotations.
+- Sound cues are estimates from 3 s windows (1 s resolution). Short single sounds (one cough, one
+  bark) and sounds under speech are missed most often; similar sounds can get a neighbouring label
+  (an alarm clock as a phone). Review them like captions. See docs/VALIDATION.md for measured rates.
 - Overlapping speech, accents, noise, short utterances, and rapid turns can reduce quality.
 - A word without alignment remains explicitly untimed (`null`). It is not silently dropped or assigned
-  a fabricated timestamp. Untimed groups use the original segment bounds for display and need review.
+  a fabricated timestamp. Such words (often numbers or symbols) have no speaker evidence, so they stay
+  in the surrounding caption instead of splitting it; their word record keeps speaker UNKNOWN. A cue made
+  only of untimed words uses the original segment bounds for display and needs review.
 - Cue length targets are 84 characters and six seconds. A single long token or fallback segment can
   exceed those targets; this is a prototype, not a broadcast subtitle compliance validator.
 - Editing text or cue times disables word highlighting for that cue; original word timings remain

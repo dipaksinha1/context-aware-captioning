@@ -8,7 +8,7 @@ from context_caption.cli import main
 from context_caption.exporters import timestamp, to_json, to_srt, to_vtt
 from context_caption.pipeline import Settings
 from context_caption.player import player_html
-from context_caption.schema import Caption, Project, Sound, Word
+from context_caption.schema import Caption, Project, Sound, Word, emotion_label
 from context_caption.sounds import apply_sound_edits, build_sounds, format_sound
 
 
@@ -47,6 +47,29 @@ class CaptionTests(unittest.TestCase):
             {"word": "today", "start": 1, "end": 2, "speaker": "A"}]}])
         self.assertEqual(captions[0].text, "$13 today")
         self.assertIsNone(captions[0].words[0].start)
+
+    def test_untimed_word_without_speaker_stays_in_cue(self):
+        # WhisperX leaves untimed words (e.g. numbers) without a speaker. They must not become
+        # a separate UNKNOWN cue spanning the whole segment.
+        captions = make_captions([{"start": 0, "end": 4, "words": [
+            {"word": "In", "start": 0, "end": .3, "speaker": "A"},
+            {"word": "2026", "score": None},
+            {"word": "we", "start": .8, "end": 1, "speaker": "A"},
+            {"word": "Yes", "start": 2, "end": 2.5, "speaker": "B"},
+            {"word": "42"}]}])
+        self.assertEqual([(c.speaker, c.text) for c in captions], [("A", "In 2026 we"), ("B", "Yes 42")])
+        self.assertEqual((captions[1].start, captions[1].end), (2, 2.5))
+        self.assertEqual(captions[0].words[1].speaker, "UNKNOWN")
+        self.assertIsNone(captions[0].words[1].start)
+
+    def test_leading_untimed_word_joins_next_speaker(self):
+        captions = make_captions([{"start": 0, "end": 2, "words": [
+            {"word": "$13"}, {"word": "today", "start": 1, "end": 2, "speaker": "B"}]}])
+        self.assertEqual([(c.speaker, c.text) for c in captions], [("B", "$13 today")])
+
+    def test_only_untimed_words_stay_unknown(self):
+        captions = make_captions([{"start": 0, "end": 2, "words": [{"word": "42"}]}])
+        self.assertEqual((captions[0].speaker, captions[0].start, captions[0].end), ("UNKNOWN", 0, 2))
 
     def test_no_words_fallback(self):
         captions = make_captions([{"start": 0, "end": 2, "text": "Hello"}])
@@ -98,7 +121,10 @@ class CaptionTests(unittest.TestCase):
         project = fixture()
         self.assertIn("Alex: Hello world.", to_srt(project))
         self.assertNotIn("joy", to_srt(project))
-        self.assertIn("Alex [joy]", to_srt(project, True))
+        self.assertIn("Alex [\U0001F604 joy]", to_srt(project, True))
+        self.assertIn("Alex [\U0001F604 joy]", to_vtt(project, True))
+        self.assertEqual(emotion_label("sadness"), "\U0001F622 sadness")
+        self.assertEqual(emotion_label("curious"), "curious")
         self.assertIn("00:00:00,100 --> 00:00:01,200", to_srt(project))
         self.assertTrue(to_vtt(project).startswith("WEBVTT\n\nSTYLE"))
         project.captions[0].text = "<script>& danger"
@@ -188,6 +214,18 @@ class CaptionTests(unittest.TestCase):
             Project.from_dict({**legacy, "schema_version": 3})
         with self.assertRaises(ValueError):
             Project([], sounds=[Sound(1, 0, 1, "thud", "thud"), Sound(1, 2, 3, "thud", "thud")])
+    def test_player_overlays_captions_on_video(self):
+        video = player_html(b"abc", "video/mp4", fixture())
+        self.assertIn('id="stage"', video)
+        self.assertIn('class="overlay"', video)
+        self.assertIn('controlsList="nofullscreen"', video)   # our fullscreen keeps the captions
+        self.assertIn('id="fs"', video)
+        self.assertIn('id="cc"', video)
+        audio = player_html(b"abc", "audio/wav", fixture())
+        self.assertNotIn('id="stage"', audio)
+        self.assertIn('class="box"', audio)
+        self.assertIn('id="cc"', audio)
+        self.assertNotIn('id="fs"', audio)
 
     def test_settings_reject_bad_counts(self):
         with self.assertRaises(ValueError):

@@ -4,6 +4,18 @@ import math
 
 SCHEMA_VERSION = 2
 PALETTE = ["#1D4ED8", "#B45309", "#047857", "#BE123C", "#7E22CE", "#475569"]
+# Labels of j-hartmann/emotion-english-distilroberta-base. The emoji accompanies the word, never
+# replaces it: screen readers and some subtitle renderers do not convey emoji reliably.
+EMOTION_EMOJI = {
+    "anger": "\U0001F620", "disgust": "\U0001F922", "fear": "\U0001F628", "joy": "\U0001F604",
+    "neutral": "\U0001F610", "sadness": "\U0001F622", "surprise": "\U0001F62E",
+}
+
+
+def emotion_label(emotion):
+    """'joy' -> '😄 joy'; labels without a known emoji are returned unchanged."""
+    emoji = EMOTION_EMOJI.get(emotion)
+    return f"{emoji} {emotion}" if emoji else emotion
 
 
 def validate_interval(start, end):
@@ -89,11 +101,20 @@ class Project:
     @classmethod
     def from_dict(cls, data):
         payload = dict(data)
+        # Some example projects store absolute "level_db" per word; relative loudness is
+        # recomputed from audio, so that field is dropped on load.
         payload["captions"] = [
-            Caption(**{**c, "words": [Word(**w) for w in c.get("words", [])]})
+            Caption(**{**c, "words": [Word(**{k: v for k, v in w.items() if k != "level_db"})
+                                      for w in c.get("words", [])]})
             for c in payload["captions"]
         ]
-        payload["sounds"] = [Sound(**s) for s in payload.get("sounds", [])]
+        sounds = [Sound(**s) for s in payload.get("sounds", [])]
+        # Same for "sound_events" ({start, end, label, score}): convert them to Sound cues.
+        for event in payload.pop("sound_events", []):
+            label = " ".join(str(event["label"]).split())
+            sounds.append(Sound(id=len(sounds) + 1, start=event["start"], end=event["end"],
+                                text=label, original_text=label, score=event.get("score")))
+        payload["sounds"] = sounds
         return cls(**payload)
 
     def colors(self):

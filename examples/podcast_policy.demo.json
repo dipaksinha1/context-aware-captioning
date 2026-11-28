@@ -1,0 +1,65 @@
+{
+  "media": "examples/podcast_policy.mp4",
+  "reference": "examples/podcast_policy_reference.json",
+  "output": "examples/podcast_policy_output.json",
+  "video": "podcast_demo.mp4",
+  "speedup": 10,
+  "speakers": 4,
+  "describe": "110 s podcast, 4 synthetic voices",
+  "edit": {
+    "from": "The Council estimates $40 million a year at $8 per corporate day.",
+    "to": "The Council estimates $40 million a year, at $8 per car per day.",
+    "label": "“$8 per corporate day” → “$8 per car per day”"
+  },
+  "search": "delivery",
+  "playbackNotes": [
+    {
+      "at": 21.5,
+      "text": "Word size follows loudness: each word's level in dBFS, relative to the recording's median"
+    },
+    {
+      "at": 40.4,
+      "text": "Elena: “Honestly, I'm worried.” → text emotion cue 😨 fear"
+    },
+    {
+      "at": 45.8,
+      "text": "Crosstalk: Dana's quiet “Right.” under Elena is attributed to Elena"
+    },
+    {
+      "at": 49.0,
+      "text": "Next: “Fullscreen with captions” keeps the subtitles on the picture (F or double-click)"
+    },
+    {
+      "at": 51.0,
+      "action": "fullscreen"
+    },
+    {
+      "at": 62.4,
+      "action": "exitFullscreen",
+      "text": "Each speaker keeps one label and color throughout the conversation"
+    },
+    {
+      "at": 65.8,
+      "text": "“Really?” → 😮 surprise, but Elena's line is given to Dana: a diarization error to fix in review"
+    },
+    {
+      "at": 78.6,
+      "text": "Crosstalk: Marcus's “Exactly.” over Tom is attributed correctly"
+    },
+    {
+      "at": 84.9,
+      "text": "A softer line (−6 dB): smaller words; 😢 sadness; the speaker switches mid-sentence"
+    },
+    {
+      "at": 99.4,
+      "text": "Tom's enthusiastic answer is louder, so its words grow"
+    }
+  ],
+  "notes": [
+    "Misheard: “Riverton's” → “Rivertons'”, “Elena” → “Elina”, “car per day” → “corporate day”, “burden” → “bird”.",
+    "Crosstalk: “Exactly.” attributed correctly; Dana's quiet “Right.” went to Elena. Two Elena lines went to Dana.",
+    "Word size: median word −23 dBFS; Elena's raised line reaches 1.30×, her soft line 0.75–1.0×.",
+    "Auto-detecting the speaker count found all 4 speakers and gave the same scores."
+  ],
+  "summary": "four voices separated well; word size tracks loudness; names and crosstalk need review"
+}

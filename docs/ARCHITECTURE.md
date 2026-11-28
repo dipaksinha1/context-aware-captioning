@@ -5,12 +5,12 @@ The prototype follows the seven-step workflow in the supplied COSC-5926 proposal
 | Proposal step | Implementation | Review evidence |
 | --- | --- | --- |
 | Upload/preprocessing | `media.normalize_audio` converts to 16 kHz mono PCM; bounded file size/duration | FFmpeg integration tests |
-| Speech transcription | `pipeline.process` loads WhisperX and transcribes in batches | Adapter contract test; real-model smoke test pending |
-| Speaker diarization | WhisperX `DiarizationPipeline` wraps pyannote community-1 | Adapter test; real-model quality pending |
+| Speech transcription | `pipeline.process` loads WhisperX and transcribes in batches | Adapter contract test; real-model run on the synthetic test video (VALIDATION.md) |
+| Speaker diarization | WhisperX `DiarizationPipeline` wraps pyannote community-1 | Adapter test; synthetic-video DER recorded; real-conversation quality pending |
 | Word/speaker alignment | Forced alignment followed by `assign_word_speakers`; cues split by word speaker | Core speaker-turn and untimed-word tests |
 | Background sounds (added after the proposal) | `sounds.score_windows` tags half-overlapping 2 s windows with the AudioSet AST model; `build_sounds` turns scores into bracketed cues | Cue-building tests; stubbed detector test; see VALIDATION for the real-model check |
-| Optional emotion | English DistilRoBERTa classifier run per speaker turn (consecutive same-speaker cues); separate cue metadata; confidence threshold | Optional branch adapter test; quality pending |
-| Synchronized display | Streamlit and an embedded HTML player using the same media clock for cues and words | UI flow test; interactive browser verification pending |
+| Optional emotion | English DistilRoBERTa classifier run per speaker turn (consecutive same-speaker cues); separate cue metadata; confidence threshold | Optional branch adapter test; ran on real output; quality pending |
+| Synchronized display | Streamlit and an embedded HTML player using the same media clock for cues and words | UI flow test; browser end-to-end on real-model output |
 | Subtitle export | Speaker-prefixed SRT, styled VTT, and JSON for reopening | Serialization, escaping, and CLI export tests |
 
 ## Data flow
@@ -39,7 +39,13 @@ shows UNKNOWN rather than presenting a guessed identity as established.
 disabled after text/time edits; the old alignment remains an inspectable record.
 
 **Emotion:** a text classifier is an approximation of sentiment expressed in words. It cannot reliably
-infer sarcasm, intonation, or feelings. It is English-only and optional; its failure does not discard captions.
+infer sarcasm, intonation, or feelings. It is English-only and optional; its failure does not discard captions. Cues show an emoji beside the
+label word (`schema.emotion_label`), never instead of it, because screen readers and some subtitle
+renderers do not convey emoji reliably; JSON stores only the plain label.
+
+**Loudness-scaled words:** each aligned word's RMS level is measured in dB relative to that speaker's
+median word (`captions.annotate_loudness`). Words within ±3 dB keep normal size; louder words grow up to
+1.5 em and quieter ones shrink to 0.85 em. Levels describe the recording, not how a person felt.
 
 **Sound cues:** sounds are a separate list, not captions with a pretend speaker, so speaker naming,
 emotion turns, and caption edits are unaffected. Text is stored bare (`dog barking`) and bracketed in one
@@ -53,7 +59,17 @@ windows are skipped. Detection failure leaves captions intact, like emotion.
 **Resource use:** ASR and alignment models are released before the next heavy stage. CPU defaults to int8,
 CUDA to float16. Models are loaded per run rather than globally cached with a user's access token.
 
-**Playback:** a single HTML media element drives all active cues, including simultaneous cues. Labels
+**Captions on the video:** for video media the player wraps the `<video>` in a stage sized to the
+picture and draws the active cues over its lower part (at least 62 px up, clear of the browser's control
+bar), in white on a dark translucent box, with text sized to the picture width. The browser's own
+fullscreen shows only the bare `<video>`, so its button is hidden (`controlsList="nofullscreen"`) and a
+"Fullscreen with captions" button fullscreens the stage instead, re-anchoring captions to the picture if
+the screen letterboxes it. Captions stay in the page rather than being burned into the file, so they
+can be edited, renamed, resized by loudness, and turned off; SRT/VTT exports cover other players.
+
+**Playback:** a single HTML media element drives all active cues, including simultaneous cues. While
+playing, highlighting follows animation frames rather than `timeupdate` (about every 250 ms), so short
+words are not skipped; the caption DOM is rebuilt only when the active cue or word changes. Labels
 accompany colors, keyboard-accessible seek buttons jump to cue starts, and gaps clear captions.
 All transcript and speaker strings are inserted using DOM `textContent`; embedded JSON escapes HTML
 script delimiters. VTT text also escapes markup.
