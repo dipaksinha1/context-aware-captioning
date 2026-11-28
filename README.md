@@ -14,6 +14,7 @@ and optional transcript-based emotion cues in an editable caption workflow.
 - Transcribe speech and inspect original word timestamps and alignment scores.
 - Split captions on word-level speaker changes, with consistent speaker labels and colors.
 - Play media with synchronized captions, highlighted words, and click-to-seek controls.
+- Scale each word's size by how loud it was compared with that speaker's usual level.
 - Rename speakers, edit text/timing/speaker assignments, and search the transcript.
 - Optionally detect non-speech sounds — a door slamming, rain, a dog barking — and caption them
   in brackets, apart from speech: `[door slams]`, `[rain falling]`, `[dog barking]`.
@@ -23,23 +24,46 @@ and optional transcript-based emotion cues in an editable caption workflow.
 - Reopen a JSON project and reattach its original media.
 - Try a predefined two-voice synthetic demo without downloading ML models or providing a token.
 
-## Start with the demo
+## Setup
 
 The package supports Python 3.10–3.13, as specified in the project proposal. Python 3.11+ installs
 Streamlit 1.66.1; Python 3.10 installs Streamlit 1.65.0, the last release supporting 3.10.
 CI checks all four supported Python versions. Python 3.12 is the simplest match to local validation.
 
-```bash
-cd context-caption
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-python -m pip install -e .
-python -m streamlit run app.py
-```
+1. Install FFmpeg and confirm `ffmpeg -version` works.
+   - macOS with Homebrew: `brew install ffmpeg`
+   - Ubuntu/Debian: `sudo apt-get update && sudo apt-get install ffmpeg`
+   - Windows: use an FFmpeg build linked from <https://ffmpeg.org/download.html> and add its `bin` to PATH.
+2. Create the environment, install everything, and pre-download the models:
 
-On Windows, create the environment with `py -3.12 -m venv .venv` and activate it with
-`.venv\Scripts\Activate.ps1` in PowerShell instead of the `source` command.
+   ```bash
+   cd context-caption
+   python3.12 -m venv .venv
+   source .venv/bin/activate
+   python -m pip install --upgrade pip
+   python -m pip install -r requirements.txt
+   python scripts/download_models.py
+   python -m streamlit run app.py
+   ```
+
+   On Windows, create the environment with `py -3.12 -m venv .venv` and activate it with
+   `.venv\Scripts\Activate.ps1` in PowerShell instead of the `source` command.
+
+   `requirements.txt` installs the UI plus WhisperX 3.8.6 (with its PyTorch/pyannote dependencies) and
+   Transformers. `download_models.py` fetches Whisper `tiny` and `base`, Silero VAD, the English
+   alignment model, and the emotion model; add `--models small` etc. for other sizes. A resolved
+   cross-platform ML lockfile is not included; native wheels depend on operating system and GPU.
+   Keep this environment separate from existing MLX/LoRA installations.
+   For a lightweight demo-only install, use `python -m pip install -e .` instead.
+3. Sign into Hugging Face and accept the access conditions at
+   <https://huggingface.co/pyannote/speaker-diarization-community-1>.
+4. Create a read token with permission to access that model. Put it in `.env` as `HF_TOKEN=...`
+   (copy `.env.example`), or enter it under **Model access** in the sidebar and click
+   **Save token to .env**. Either place updates the other; `.env` also overrides a shell `HF_TOKEN`
+   and is git-ignored. Do not paste tokens into GitHub, captions, notebooks, or the README. The diarization
+   model downloads on first use with the token (or run `download_models.py` with `HF_TOKEN` set).
+
+## Try it
 
 Open `http://localhost:8501` and select **Load sample project**. The supplied WAV contains
 synthetic voices from FFmpeg's Flite filter. Its captions and word times are predefined for UI testing:
@@ -47,31 +71,12 @@ synthetic voices from FFmpeg's Flite filter. Its captions and word times are pre
 synthesized beep with predefined `[doorbell rings]` and `[beeping]` cues, to show how sound cues look beside
 speech; they are not detector output either. Regeneration is optional; see `examples/create_demo.py`.
 
-## Enable actual transcription and diarization
+For real captions, upload a short, clear recording with two consenting speakers, confirm permission,
+select **CPU / base / batch size 4**, and click **Generate captions**. Review names, text, and times
+before exporting.
 
-1. Install FFmpeg and confirm `ffmpeg -version` works.
-   - macOS with Homebrew: `brew install ffmpeg`
-   - Ubuntu/Debian: `sudo apt-get update && sudo apt-get install ffmpeg`
-   - Windows: use an FFmpeg build linked from <https://ffmpeg.org/download.html> and add its `bin` to PATH.
-2. In your active virtual environment, run:
-
-   ```bash
-   python -m pip install -e '.[ml]'
-   ```
-
-   This installs WhisperX 3.8.6, including its compatible PyTorch/pyannote dependencies, and Transformers.
-   The demo UI and core tests do not require this extra. A resolved cross-platform ML lockfile is not
-   included; native wheels depend on operating system and GPU. Keep this environment separate from
-   existing MLX/LoRA installations.
-3. Sign into Hugging Face and accept the access conditions at
-   <https://huggingface.co/pyannote/speaker-diarization-community-1>.
-4. Create a read token with permission to access that model. Enter it in the sidebar or set `HF_TOKEN`
-   in your shell. Do not paste tokens into GitHub, captions, notebooks, or the README.
-5. Start the app. Upload a short, clear recording with two consenting speakers, confirm permission,
-   select **CPU / base / batch size 4**, and click **Generate captions**.
-6. Review names, text, and times before exporting. Model downloads require internet on first use.
-
-macOS, including Apple Silicon, uses the **CPU** backend here. This project does not use MLX or MPS.
+macOS, including Apple Silicon, uses the **CPU** backend for transcription. Speaker diarization
+automatically uses the Apple GPU (MPS) when available, which is about 7x faster than CPU. MLX is not used.
 For NVIDIA GPUs, install a PyTorch/CUDA runtime supported by your WhisperX installation before selecting
 CUDA. Use the official [WhisperX setup guide](https://github.com/m-bain/whisperX#setup-) for platform details.
 Start with `tiny` and batch size `1` if memory is limited. Allow 10–20 GB for dependencies and model caches.
@@ -124,7 +129,7 @@ confidence stay in the project JSON.
 
 ## Command line
 
-After installing the ML extra and setting `HF_TOKEN`:
+After setup and setting `HF_TOKEN`:
 
 ```bash
 context-caption --input recording.mp4 --device cpu --model base --min-speakers 2 --max-speakers 2 --output outputs

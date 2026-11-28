@@ -1,2 +1,2 @@
-# Base UI. For actual inference, install with: python -m pip install -e '.[ml]'
--e .
+# Full install: UI plus WhisperX, PyTorch, pyannote, and Transformers.
+-e .[ml]

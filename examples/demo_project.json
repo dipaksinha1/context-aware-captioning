@@ -13,40 +13,45 @@
           "start": 0.5,
           "end": 1.027,
           "speaker": "SPEAKER_00",
-          "score": null
+          "score": null,
+          "loudness": -1.8
         },
         {
           "text": "to",
           "start": 1.027,
           "end": 1.5539999999999998,
           "speaker": "SPEAKER_00",
-          "score": null
+          "score": null,
+          "loudness": 2.2
         },
         {
           "text": "our",
           "start": 1.5539999999999998,
           "end": 2.0809999999999995,
           "speaker": "SPEAKER_00",
-          "score": null
+          "score": null,
+          "loudness": -0.9
         },
         {
           "text": "captioning",
           "start": 2.0809999999999995,
           "end": 2.6079999999999997,
           "speaker": "SPEAKER_00",
-          "score": null
+          "score": null,
+          "loudness": 1.4
         },
         {
           "text": "project.",
           "start": 2.6079999999999997,
           "end": 3.135,
           "speaker": "SPEAKER_00",
-          "score": null
+          "score": null,
+          "loudness": -4.9
         }
       ],
       "alignment_valid": true,
-      "emotion": null,
-      "emotion_score": null
+      "emotion": "neutral",
+      "emotion_score": 0.652138352394104
     },
     {
       "id": 2,
@@ -61,47 +66,53 @@
           "start": 5.635,
           "end": 6.119166666666667,
           "speaker": "SPEAKER_01",
-          "score": null
+          "score": null,
+          "loudness": 0.8
         },
         {
           "text": "speaker",
           "start": 6.119166666666667,
           "end": 6.603333333333333,
           "speaker": "SPEAKER_01",
-          "score": null
+          "score": null,
+          "loudness": -0.8
         },
         {
           "text": "gets",
           "start": 6.603333333333333,
           "end": 7.0874999999999995,
           "speaker": "SPEAKER_01",
-          "score": null
+          "score": null,
+          "loudness": -1.3
         },
         {
           "text": "a",
           "start": 7.0874999999999995,
           "end": 7.571666666666666,
           "speaker": "SPEAKER_01",
-          "score": null
+          "score": null,
+          "loudness": -2.1
         },
         {
           "text": "consistent",
           "start": 7.571666666666666,
           "end": 8.055833333333332,
           "speaker": "SPEAKER_01",
-          "score": null
+          "score": null,
+          "loudness": 0.5
         },
         {
           "text": "label.",
           "start": 8.055833333333332,
           "end": 8.54,
           "speaker": "SPEAKER_01",
-          "score": null
+          "score": null,
+          "loudness": -4.6
         }
       ],
       "alignment_valid": true,
-      "emotion": null,
-      "emotion_score": null
+      "emotion": "neutral",
+      "emotion_score": 0.9679355025291443
     },
     {
       "id": 3,
@@ -116,61 +127,69 @@
           "start": 9.04,
           "end": 9.42625,
           "speaker": "SPEAKER_00",
-          "score": null
+          "score": null,
+          "loudness": -2.1
         },
         {
           "text": "can",
           "start": 9.42625,
           "end": 9.8125,
           "speaker": "SPEAKER_00",
-          "score": null
+          "score": null,
+          "loudness": 3.1
         },
         {
           "text": "edit",
           "start": 9.8125,
           "end": 10.19875,
           "speaker": "SPEAKER_00",
-          "score": null
+          "score": null,
+          "loudness": -5.1
         },
         {
           "text": "captions",
           "start": 10.19875,
           "end": 10.585,
           "speaker": "SPEAKER_00",
-          "score": null
+          "score": null,
+          "loudness": 0.0
         },
         {
           "text": "and",
           "start": 10.585,
           "end": 10.97125,
           "speaker": "SPEAKER_00",
-          "score": null
+          "score": null,
+          "loudness": 3.0
         },
         {
           "text": "rename",
           "start": 10.97125,
           "end": 11.3575,
           "speaker": "SPEAKER_00",
-          "score": null
+          "score": null,
+          "loudness": 3.4
         },
         {
           "text": "the",
           "start": 11.3575,
           "end": 11.74375,
           "speaker": "SPEAKER_00",
-          "score": null
+          "score": null,
+          "loudness": 0.2
         },
         {
           "text": "voices.",
           "start": 11.74375,
           "end": 12.13,
           "speaker": "SPEAKER_00",
-          "score": null
+          "score": null,
+          "loudness": -5.4
         }
       ],
       "alignment_valid": true,
-      "emotion": null,
-      "emotion_score": null
+      "emotion": "neutral",
+      "emotion_score": 0.9586787819862366
     },
     {
       "id": 4,
@@ -185,61 +204,69 @@
           "start": 12.63,
           "end": 13.115625000000001,
           "speaker": "SPEAKER_01",
-          "score": null
+          "score": null,
+          "loudness": 0.2
         },
         {
           "text": "export",
           "start": 13.115625000000001,
           "end": 13.60125,
           "speaker": "SPEAKER_01",
-          "score": null
+          "score": null,
+          "loudness": -0.0
         },
         {
           "text": "subtitles",
           "start": 13.60125,
           "end": 14.086875000000001,
           "speaker": "SPEAKER_01",
-          "score": null
+          "score": null,
+          "loudness": -0.9
         },
         {
           "text": "for",
           "start": 14.086875000000001,
           "end": 14.572500000000002,
           "speaker": "SPEAKER_01",
-          "score": null
+          "score": null,
+          "loudness": 0.5
         },
         {
           "text": "your",
           "start": 14.572500000000002,
           "end": 15.058125,
           "speaker": "SPEAKER_01",
-          "score": null
+          "score": null,
+          "loudness": 0.0
         },
         {
           "text": "own",
           "start": 15.058125,
           "end": 15.543750000000001,
           "speaker": "SPEAKER_01",
-          "score": null
+          "score": null,
+          "loudness": 2.6
         },
         {
           "text": "media",
           "start": 15.543750000000001,
           "end": 16.029375,
           "speaker": "SPEAKER_01",
-          "score": null
+          "score": null,
+          "loudness": 0.5
         },
         {
           "text": "player.",
           "start": 16.029375,
           "end": 16.515,
           "speaker": "SPEAKER_01",
-          "score": null
+          "score": null,
+          "loudness": -3.5
         }
       ],
       "alignment_valid": true,
-      "emotion": null,
-      "emotion_score": null
+      "emotion": "neutral",
+      "emotion_score": 0.9703565239906311
     }
   ],
   "language": "en",
@@ -250,7 +277,9 @@
   "metadata": {
     "mode": "demo",
     "duration": 17.015,
-    "note": "Flite synthetic speech, predefined captions, and illustrative evenly spaced word times. The doorbell and beep are synthesized effects with predefined sound cues. No ASR, forced alignment, speaker inference, or sound detection was performed."
+    "note": "Flite synthetic speech, predefined captions, and illustrative evenly spaced word times. The doorbell and beep are synthesized effects with predefined sound cues. No ASR, forced alignment, speaker inference, or sound detection was performed.",
+    "emotion_status": "Text inference per speaker turn; threshold 0.60. Not vocal emotion.",
+    "loudness": "Per-word RMS in dB relative to the speaker's median word."
   },
   "schema_version": 2,
   "sounds": [

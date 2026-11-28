@@ -3,7 +3,7 @@ from dataclasses import asdict, dataclass, field
 import math
 
 SCHEMA_VERSION = 2
-PALETTE = ["#0F766E", "#7C3AED", "#B45309", "#BE185D", "#1D4ED8", "#475569"]
+PALETTE = ["#1D4ED8", "#B45309", "#047857", "#BE123C", "#7E22CE", "#475569"]
 
 
 def validate_interval(start, end):
@@ -18,6 +18,7 @@ class Word:
     end: float | None = None
     speaker: str = "UNKNOWN"
     score: float | None = None
+    loudness: float | None = None  # dB relative to the speaker's median word level
 
     def __post_init__(self):
         if (self.start is None) != (self.end is None):

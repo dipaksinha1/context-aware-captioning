@@ -6,17 +6,24 @@ import unittest
 from unittest.mock import MagicMock, patch
 import wave
 
+import numpy as np
+
+from context_caption.captions import annotate_loudness
 from context_caption.pipeline import Settings, annotate_emotions, process, speaker_turns
-from context_caption.schema import Caption, Project, Sound
+from context_caption.schema import Caption, Project, Sound, Word
 from context_caption.sounds import RATE, VOCABULARY, detect_sounds
 
 
 class PipelineTests(unittest.TestCase):
-    def run_pipeline(self, *, empty=False, emotion=False, emotion_failure=False, sounds=None):
+    def run_pipeline(self, *, empty=False, emotion=False, emotion_failure=False, sounds=None,
+                     mps=False):
         torch = ModuleType("torch")
         torch.cuda = SimpleNamespace(is_available=lambda: False)
+        torch.backends = SimpleNamespace(mps=SimpleNamespace(is_available=lambda: mps))
+        torch.mps = SimpleNamespace(empty_cache=lambda: None)
+        torch.device = lambda name: name
         whisperx = ModuleType("whisperx")
-        whisperx.load_audio = MagicMock(return_value="waveform")
+        whisperx.load_audio = MagicMock(return_value=np.full(16000, 0.1, dtype=np.float32))
         result = {"language": "en", "segments": [] if empty else [
             {"start": 0, "end": 1, "text": "Hello there"}]}
         asr = MagicMock()
@@ -66,6 +73,31 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(whisperx.load_model.call_args.kwargs["compute_type"], "int8")
         self.assertEqual(diarize.DiarizationPipeline.call_args.kwargs["model_name"],
                          "pyannote/speaker-diarization-community-1")
+
+    def test_loudness_is_relative_to_each_speaker(self):
+        rate = 100
+        audio = np.concatenate([np.full(rate, .1), np.full(rate, .4),   # A: normal, then 4x louder
+                                np.full(rate, .8), np.full(rate, .8)])  # B: loud throughout
+        words = [Word("a1", 0, 1, "A"), Word("a2", 1, 2, "A"), Word("b1", 2, 3, "B"),
+                 Word("b2", 3, 4, "B"), Word("untimed", speaker="A")]
+        captions = [Caption(1, 0, 4, "A", "x", "x", words)]
+        annotate_loudness(captions, audio, rate)
+        a1, a2, b1, b2, untimed = words
+        self.assertAlmostEqual(a2.loudness - a1.loudness, 12.0, places=0)
+        self.assertEqual((b1.loudness, b2.loudness), (0.0, 0.0))
+        self.assertIsNone(untimed.loudness)
+
+    def test_real_run_records_word_loudness(self):
+        project, _, _ = self.run_pipeline()
+        self.assertEqual([w.loudness for w in project.captions[0].words], [0.0, 0.0])
+
+    def test_diarization_uses_apple_gpu_when_available(self):
+        project, whisperx, diarize = self.run_pipeline(mps=True)
+        self.assertEqual(diarize.DiarizationPipeline.call_args.kwargs["device"], "mps")
+        self.assertEqual(whisperx.load_model.call_args.args[1], "cpu")
+        self.assertEqual(project.metadata["diarization_device"], "mps")
+        _, _, diarize = self.run_pipeline(mps=False)
+        self.assertEqual(diarize.DiarizationPipeline.call_args.kwargs["device"], "cpu")
 
     def test_no_speech_skips_alignment_and_diarization(self):
         project, whisperx, diarize = self.run_pipeline(empty=True)

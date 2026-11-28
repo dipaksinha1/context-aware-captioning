@@ -1,5 +1,27 @@
 """Build short cues, splitting on word-level speaker turns without dropping tokens."""
+from statistics import median
+
+import numpy as np
+
 from .schema import Caption, Word
+
+
+def annotate_loudness(captions, audio, sample_rate=16000):
+    """Set each timed word's RMS level in dB relative to its speaker's median word level."""
+    levels = {}
+    for caption in captions:
+        for word in caption.words:
+            if word.start is None:
+                continue
+            chunk = np.asarray(audio[int(word.start * sample_rate):int(word.end * sample_rate)],
+                               dtype=np.float64)
+            if chunk.size:
+                level = 20 * np.log10(np.sqrt(np.mean(chunk ** 2)) + 1e-9)
+                levels.setdefault(word.speaker, []).append((word, level))
+    for pairs in levels.values():
+        middle = median(level for _, level in pairs)
+        for word, level in pairs:
+            word.loudness = round(float(level - middle), 1)
 
 
 def make_captions(segments, max_chars=84, max_duration=6.0):

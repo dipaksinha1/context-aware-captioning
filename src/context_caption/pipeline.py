@@ -1,11 +1,15 @@
 """Real WhisperX/pyannote/AST adapter. ML dependencies load only for real processing."""
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 import gc
+import json
 import os
 from pathlib import Path
+import subprocess
+import sys
 from tempfile import TemporaryDirectory
+import time
 
-from .captions import make_captions
+from .captions import annotate_loudness, make_captions
 from .media import normalize_audio
 from .schema import Project
 from .sounds import MODEL as SOUND_MODEL, THRESHOLD, detect_sounds
@@ -44,6 +48,8 @@ def release_memory(torch):
     gc.collect()
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
+    if torch.backends.mps.is_available():
+        torch.mps.empty_cache()
 
 
 def speaker_turns(captions):
@@ -79,7 +85,43 @@ def annotate_emotions(project):
     )
 
 
-def process(source: Path, settings: Settings, progress=lambda value, label: None):
+def process_cancellable(source: Path, settings: Settings, workdir, progress):
+    """Run process() in a separate Python process that is killed whenever the caller exits early.
+
+    A plain subprocess is used because multiprocessing's spawn would re-run Streamlit's app.py.
+    progress is polled every 0.5 s, which also lets Streamlit interrupt a superseded run.
+    """
+    work = Path(workdir)
+    (work / "settings.json").write_text(json.dumps(
+        {k: v for k, v in asdict(settings).items() if k != "token"}))
+    env = {**os.environ, "HF_TOKEN": settings.token or os.getenv("HF_TOKEN", "")}
+    child = subprocess.Popen(
+        [sys.executable, "-m", "context_caption.worker", str(source), str(work)], env=env)
+    try:
+        while child.poll() is None:
+            time.sleep(0.5)
+            try:
+                value, label = json.loads((work / "progress.json").read_text())
+            except (FileNotFoundError, ValueError):
+                value = label = None
+            progress(value, label)
+        result = work / "result.json"
+        if not result.exists():
+            raise RuntimeError("Processing stopped unexpectedly (possibly out of memory).")
+        data = json.loads(result.read_text())
+        if "error" in data:
+            raise RuntimeError(f"Processing failed ({data['error']}).")
+        return Project.from_dict(data)
+    finally:
+        if child.poll() is None:
+            child.terminate()
+            try:
+                child.wait(5)
+            except subprocess.TimeoutExpired:
+                child.kill()
+
+
+def process(source: Path, settings: Settings, progress=lambda value, label: None, workdir=None):
     settings.validate()
     try:
         import torch
@@ -89,7 +131,7 @@ def process(source: Path, settings: Settings, progress=lambda value, label: None
         raise RuntimeError('Install the ML extra first: pip install -e ".[ml]"') from exc
     if settings.device == "cuda" and not torch.cuda.is_available():
         raise ValueError("CUDA is unavailable. Select CPU.")
-    with TemporaryDirectory(prefix="context-caption-") as directory:
+    with TemporaryDirectory(prefix="context-caption-", dir=workdir) as directory:
         progress(0.05, "Preparing audio")
         wav = Path(directory) / "audio.wav"
         duration = normalize_audio(source, wav)
@@ -119,9 +161,13 @@ def process(source: Path, settings: Settings, progress=lambda value, label: None
             del aligner
             release_memory(torch)
             progress(0.6, "Identifying speaker turns")
+            # pyannote is ~7x faster on Apple GPUs; WhisperX's CTranslate2 backend cannot use MPS.
+            diarize_device = settings.device
+            if diarize_device == "cpu" and torch.backends.mps.is_available():
+                diarize_device = "mps"
             diarizer = DiarizationPipeline(
                 model_name="pyannote/speaker-diarization-community-1",
-                token=settings.token or os.getenv("HF_TOKEN"), device=settings.device,
+                token=settings.token or os.getenv("HF_TOKEN"), device=torch.device(diarize_device),
             )
             turns = diarizer(
                 audio, min_speakers=settings.min_speakers, max_speakers=settings.max_speakers
@@ -130,9 +176,12 @@ def process(source: Path, settings: Settings, progress=lambda value, label: None
             del diarizer
             release_memory(torch)
             captions = make_captions(aligned["segments"])
+            annotate_loudness(captions, audio)
             metadata.update({
                 "diarization_model": "pyannote/speaker-diarization-community-1",
+                "diarization_device": diarize_device,
                 "word_timings": "Forced alignment; missing word times remain null.",
+                "loudness": "Per-word RMS in dB relative to the speaker's median word.",
             })
         project = Project(captions, language, metadata=metadata)
         if settings.sounds:

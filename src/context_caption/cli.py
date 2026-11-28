@@ -3,6 +3,7 @@ import json
 import os
 from pathlib import Path
 
+from .env import load_env
 from .exporters import to_json, to_srt, to_vtt
 from .schema import Project
 from .sounds import THRESHOLD
@@ -26,6 +27,7 @@ def main(argv=None):
                         help="Confidence needed for a sound cue (default %(default)s); "
                              "lower finds quieter sounds but adds more wrong cues")
     args = parser.parse_args(argv)
+    load_env()
     try:
         if args.project:
             project = Project.from_dict(json.loads(args.project.read_text(encoding="utf-8")))
