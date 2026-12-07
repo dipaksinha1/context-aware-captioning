@@ -1,0 +1,20 @@
+# Environment & secrets
+.env
+.streamlit/secrets.toml
+
+# Virtual environments
+.venv/
+venv/
+
+# Python cache & packaging
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+build/
+dist/
+.ruff_cache/
+
+# Generated outputs & OS files
+outputs/
+.DS_Store

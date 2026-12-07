@@ -1,0 +1,2 @@
+# Full install: UI plus WhisperX, PyTorch, pyannote, and Transformers.
+-e .[ml]
