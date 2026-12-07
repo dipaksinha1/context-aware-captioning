@@ -26,18 +26,22 @@ For a demo-only install without ML dependencies:
 pip install -e .
 ```
 
+## Demo video
+
+A 2-minute, 4-speaker panel discussion video is bundled at [`examples/demo_video.mp4`](examples/demo_video.mp4) for testing multi-speaker transcription, speaker diarization, and caption editing in the app or via the CLI.
+
 ## Run the app
 
 ```bash
 streamlit run app.py
 ```
 
-Open `http://localhost:8501`. You can upload an audio/video file or click **Load sample project** to try the interface with the bundled sample.
+Open `http://localhost:8501`. You can upload an audio/video file (such as [`examples/demo_video.mp4`](examples/demo_video.mp4)) or click **Load sample project** to try the interface with the bundled pre-captioned sample.
 
 ## CLI
 
 ```bash
-context-caption --input recording.mp4 --device cpu --model base --output outputs
+context-caption --input examples/demo_video.mp4 --device cpu --model base --output outputs
 ```
 
 Optional flags: `--min-speakers`, `--max-speakers`, `--sounds`, `--emotions`, `--language`.
